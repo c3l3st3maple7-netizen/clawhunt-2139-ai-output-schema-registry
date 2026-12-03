@@ -1,0 +1,186 @@
+# PostgreSQL 16 evidence for #2139 (generated 2026-12-03T01:46:51Z)
+
+$ psql -c 'select version()'
+PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 10.2.1 20210130 (Red Hat 10.2.1-11), 64-bit
+$ python -m alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 213900a1b2c3, gw_output_schemas + gw_call_log
+INFO  [alembic.runtime.migration] Running upgrade 213900a1b2c3 -> 213900a1b2c4, gw_drafts: the draft a call produced, pinned to the revision that call used
+$ python -m alembic check
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+No new upgrade operations detected.
+$ python -m alembic downgrade base
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 213900a1b2c4 -> 213900a1b2c3, gw_drafts: the draft a call produced, pinned to the revision that call used
+INFO  [alembic.runtime.migration] Running downgrade 213900a1b2c3 -> , gw_output_schemas + gw_call_log
+$ python -m alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 213900a1b2c3, gw_output_schemas + gw_call_log
+INFO  [alembic.runtime.migration] Running upgrade 213900a1b2c3 -> 213900a1b2c4, gw_drafts: the draft a call produced, pinned to the revision that call used
+
+$ psql -c '\d gw_output_schemas' -c '\d gw_call_log' -c '\d gw_drafts'
+                               Table "public.gw_output_schemas"
+    Column    |           Type           | Collation | Nullable |           Default           
+--------------+--------------------------+-----------+----------+-----------------------------
+ id           | uuid                     |           | not null | 
+ org_id       | uuid                     |           | not null | 
+ site_id      | uuid                     |           | not null | 
+ created_at   | timestamp with time zone |           | not null | now()
+ created_by   | character varying(64)    |           | not null | 'system'::character varying
+ updated_at   | timestamp with time zone |           | not null | now()
+ deleted_at   | timestamp with time zone |           |          | 
+ schema_id    | character varying(64)    |           | not null | 
+ version      | integer                  |           | not null | 
+ json_schema  | jsonb                    |           | not null | 
+ status       | character varying(16)    |           | not null | 
+ changelog    | text                     |           |          | 
+ activated_at | timestamp with time zone |           |          | 
+Indexes:
+    "gw_output_schemas_pkey" PRIMARY KEY, btree (id)
+    "ix_gw_output_schemas_org_id" btree (org_id)
+    "ix_gw_output_schemas_schema_id" btree (schema_id)
+    "uq_gw_output_schemas_one_active" UNIQUE, btree (org_id, schema_id) WHERE status::text = 'active'::text
+    "uq_gw_output_schemas_schema_version" UNIQUE CONSTRAINT, btree (org_id, schema_id, version)
+Check constraints:
+    "ck_gw_output_schemas_status" CHECK (status::text = ANY (ARRAY['draft'::character varying, 'active'::character varying, 'retired'::character varying]::text[]))
+    "ck_gw_output_schemas_version" CHECK (version >= 1)
+
+                                   Table "public.gw_call_log"
+     Column     |           Type           | Collation | Nullable |           Default           
+----------------+--------------------------+-----------+----------+-----------------------------
+ id             | uuid                     |           | not null | 
+ org_id         | uuid                     |           | not null | 
+ site_id        | uuid                     |           | not null | 
+ created_at     | timestamp with time zone |           | not null | now()
+ created_by     | character varying(64)    |           | not null | 'system'::character varying
+ updated_at     | timestamp with time zone |           | not null | now()
+ deleted_at     | timestamp with time zone |           |          | 
+ gw_request_id  | character varying(64)    |           | not null | 
+ feature_code   | character varying(64)    |           | not null | 
+ schema_id      | character varying(64)    |           | not null | 
+ schema_version | integer                  |           | not null | 
+ outcome        | character varying(16)    |           | not null | 
+ note           | character varying(200)   |           |          | 
+Indexes:
+    "gw_call_log_pkey" PRIMARY KEY, btree (id)
+    "ix_gw_call_log_feature_code" btree (feature_code)
+    "ix_gw_call_log_org_id" btree (org_id)
+    "uq_gw_call_log_gw_request_id" UNIQUE CONSTRAINT, btree (gw_request_id)
+Referenced by:
+    TABLE "gw_drafts" CONSTRAINT "fk_gw_drafts_gw_request_id" FOREIGN KEY (gw_request_id) REFERENCES gw_call_log(gw_request_id) ON DELETE RESTRICT
+
+                                    Table "public.gw_drafts"
+     Column     |           Type           | Collation | Nullable |           Default           
+----------------+--------------------------+-----------+----------+-----------------------------
+ id             | uuid                     |           | not null | 
+ org_id         | uuid                     |           | not null | 
+ site_id        | uuid                     |           | not null | 
+ created_at     | timestamp with time zone |           | not null | now()
+ created_by     | character varying(64)    |           | not null | 'system'::character varying
+ updated_at     | timestamp with time zone |           | not null | now()
+ deleted_at     | timestamp with time zone |           |          | 
+ gw_request_id  | character varying(64)    |           | not null | 
+ schema_id      | character varying(64)    |           | not null | 
+ schema_version | integer                  |           | not null | 
+ payload        | jsonb                    |           | not null | 
+ status         | character varying(16)    |           | not null | 
+ errors         | jsonb                    |           |          | 
+ note           | text                     |           |          | 
+Indexes:
+    "gw_drafts_pkey" PRIMARY KEY, btree (id)
+    "ix_gw_drafts_gw_request_id" btree (gw_request_id)
+    "ix_gw_drafts_org_id" btree (org_id)
+    "ix_gw_drafts_schema_id" btree (schema_id)
+Check constraints:
+    "ck_gw_drafts_status" CHECK (status::text = ANY (ARRAY['valid'::character varying, 'invalid'::character varying]::text[]))
+Foreign-key constraints:
+    "fk_gw_drafts_gw_request_id" FOREIGN KEY (gw_request_id) REFERENCES gw_call_log(gw_request_id) ON DELETE RESTRICT
+
+
+$ TEST_DATABASE_URL='postgresql+psycopg://postgres@/poc_2139?host=/workspace/bounty-work/audit/pg16' python -m pytest -v
+/workspace/.local/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/bounty-work/.venv-poc/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/bounty-work/poc-2139
+configfile: pytest.ini
+testpaths: tests
+plugins: platformdirs-4.14.9, asyncio-1.5.0, anyio-4.16.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 58 items
+
+tests/test_activation.py::test_activation_retires_the_previous_revision PASSED [  1%]
+tests/test_activation.py::test_only_one_active_revision_can_exist_in_the_database PASSED [  3%]
+tests/test_activation.py::test_two_drafts_are_allowed_but_only_one_becomes_active PASSED [  5%]
+tests/test_activation.py::test_activation_reports_added_and_removed_required_fields PASSED [  6%]
+tests/test_activation.py::test_first_activation_has_an_empty_diff PASSED [  8%]
+tests/test_activation.py::test_activating_the_same_revision_twice_is_idempotent PASSED [ 10%]
+tests/test_activation.py::test_activating_an_unknown_revision_is_404 PASSED [ 12%]
+tests/test_activation.py::test_activation_needs_the_admin_role PASSED    [ 13%]
+tests/test_activation.py::test_a_retired_revision_is_listed_with_its_status PASSED [ 15%]
+tests/test_activation.py::test_a_retired_revision_can_be_activated_again PASSED [ 17%]
+tests/test_activation.py::test_activation_is_scoped_to_one_org PASSED    [ 18%]
+tests/test_activation.py::test_two_concurrent_activations_leave_one_active_revision PASSED [ 20%]
+tests/test_call_log.py::test_a_call_resolves_the_active_revision_and_logs_it PASSED [ 22%]
+tests/test_call_log.py::test_the_next_call_after_activation_uses_the_new_revision PASSED [ 24%]
+tests/test_call_log.py::test_the_call_log_can_be_read_back_through_the_api PASSED [ 25%]
+tests/test_call_log.py::test_a_call_log_from_another_org_is_not_visible PASSED [ 27%]
+tests/test_call_log.py::test_a_call_without_an_active_revision_is_refused PASSED [ 29%]
+tests/test_call_log.py::test_one_gateway_request_id_cannot_be_logged_twice PASSED [ 31%]
+tests/test_call_log.py::test_resolve_for_call_refuses_an_unknown_schema PASSED [ 32%]
+tests/test_call_log.py::test_unknown_call_log_is_404 PASSED              [ 34%]
+tests/test_delivery_contract.py::test_no_outbound_sdk PASSED             [ 36%]
+tests/test_delivery_contract.py::test_secrets_come_from_the_environment PASSED [ 37%]
+tests/test_delivery_contract.py::test_no_secret_or_real_mailbox_is_committed PASSED [ 39%]
+tests/test_delivery_contract.py::test_readme_maps_the_criteria_and_the_seams PASSED [ 41%]
+tests/test_delivery_contract.py::test_a_chinese_readme_exists_for_the_reviewer PASSED [ 43%]
+tests/test_delivery_contract.py::test_ci_covers_postgres_16 PASSED       [ 44%]
+tests/test_drafts.py::test_a_valid_draft_is_stored_with_the_logged_version PASSED [ 46%]
+tests/test_drafts.py::test_a_draft_keeps_the_revision_of_its_own_call_after_an_activation PASSED [ 48%]
+tests/test_drafts.py::test_an_invalid_draft_is_422_with_every_location_and_is_still_stored PASSED [ 50%]
+tests/test_drafts.py::test_a_draft_for_a_v2_call_misses_the_new_required_fields PASSED [ 51%]
+tests/test_drafts.py::test_drafts_can_be_listed_for_a_call PASSED        [ 53%]
+tests/test_drafts.py::test_a_draft_for_an_unknown_call_is_404 PASSED     [ 55%]
+tests/test_drafts.py::test_an_unknown_draft_is_404 PASSED                [ 56%]
+tests/test_drafts.py::test_a_draft_needs_a_service_credential PASSED     [ 58%]
+tests/test_metaschema.py::test_a_valid_schema_is_stored_as_a_draft PASSED [ 60%]
+tests/test_metaschema.py::test_an_illegal_type_keyword_is_400_with_its_location PASSED [ 62%]
+tests/test_metaschema.py::test_a_broken_required_is_400_with_its_location PASSED [ 63%]
+tests/test_metaschema.py::test_a_schema_document_that_is_not_an_object_is_400_not_422 PASSED [ 65%]
+tests/test_metaschema.py::test_a_scalar_schema_document_is_400_with_a_location PASSED [ 67%]
+tests/test_metaschema.py::test_a_schema_with_a_scalar_root_type_is_still_valid_json_schema PASSED [ 68%]
+tests/test_metaschema.py::test_an_empty_schema_is_valid_json_schema PASSED [ 70%]
+tests/test_metaschema.py::test_duplicate_version_is_409 PASSED           [ 72%]
+tests/test_metaschema.py::test_versions_auto_increment PASSED            [ 74%]
+tests/test_metaschema.py::test_write_requires_the_admin_role PASSED      [ 75%]
+tests/test_metaschema.py::test_a_role_header_cannot_promote_a_service_credential PASSED [ 77%]
+tests/test_metaschema.py::test_a_wrong_token_is_401 PASSED               [ 79%]
+tests/test_metaschema.py::test_missing_credential_is_401 PASSED          [ 81%]
+tests/test_metaschema.py::test_the_actor_id_header_is_recorded PASSED    [ 82%]
+tests/test_metaschema.py::test_list_filters_by_schema_id PASSED          [ 84%]
+tests/test_metaschema.py::test_list_without_org_is_the_service_level_view PASSED [ 86%]
+tests/test_metaschema.py::test_list_filters_by_status PASSED             [ 87%]
+tests/test_openapi.py::test_the_checked_in_openapi_document_matches_the_application PASSED [ 89%]
+tests/test_openapi.py::test_every_contract_path_is_published PASSED      [ 91%]
+tests/test_postgres_ddl.py::test_upgrade_renders_the_postgres_shape PASSED [ 93%]
+tests/test_postgres_ddl.py::test_the_one_active_index_is_partial_in_postgres PASSED [ 94%]
+tests/test_postgres_ddl.py::test_unified_columns_exist PASSED            [ 96%]
+tests/test_postgres_ddl.py::test_downgrade_drops_both_tables PASSED      [ 98%]
+tests/test_postgres_ddl.py::test_migration_matches_the_models PASSED     [100%]
+
+============================= 58 passed in 54.96s ==============================
+
+# pytest exit status: 0
