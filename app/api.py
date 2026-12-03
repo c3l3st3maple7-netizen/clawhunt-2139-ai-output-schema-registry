@@ -170,7 +170,7 @@ def create_app(*, settings: Settings | None = None, database_url: str | None = N
     @app.exception_handler(RequestValidationError)
     async def _request_invalid(_request: Request, exc: RequestValidationError):
         return _error(
-            422,
+            400,
             "REQUEST_INVALID",
             "the request body or query is not valid",
             {"errors": [{"path": "/" + "/".join(str(p) for p in err.get("loc", ())), "message": err.get("msg", "")} for err in exc.errors()]},

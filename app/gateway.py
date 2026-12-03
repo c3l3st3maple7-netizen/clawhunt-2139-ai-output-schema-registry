@@ -74,7 +74,7 @@ def resolve_for_call(
             "this gateway request id already resolved a schema",
             details={"gw_request_id": gw_request_id, "schema_version": existing.schema_version},
         )
-    row = resolve_active(session, org_id=org_id, schema_id=schema_id)
+    row = resolve_active(session, schema_id=schema_id)
     log = GwCallLog(
         org_id=org_id,
         site_id=site_id,
@@ -116,7 +116,7 @@ def create_draft(
     call = call_log_for(session, gw_request_id)
     if call is None:
         raise CallNotFound("no call log for this request id", details={"gw_request_id": gw_request_id})
-    schema_row = version_row(session, org_id=call.org_id, schema_id=call.schema_id, version=call.schema_version)
+    schema_row = version_row(session, schema_id=call.schema_id, version=call.schema_version)
     errors = validate_instance(payload, schema_row.json_schema)
     draft = GwDraft(
         org_id=call.org_id,

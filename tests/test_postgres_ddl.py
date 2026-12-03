@@ -41,6 +41,14 @@ def test_the_one_active_index_is_partial_in_postgres():
     assert "UNIQUE INDEX" in line and "WHERE" in line and "active" in line
 
 
+def test_the_catalog_key_and_the_active_index_use_the_specified_columns():
+    """The ticket says unique (schema_id, version) and one active per schema_id."""
+    ddl = _render("-x", f"url={URL}", "upgrade", "head", "--sql")
+    assert "CONSTRAINT uq_gw_output_schemas_schema_version UNIQUE (schema_id, version)" in ddl
+    line = [row for row in ddl.splitlines() if "uq_gw_output_schemas_one_active" in row][0]
+    assert "(schema_id)" in line and "org_id" not in line
+
+
 def test_unified_columns_exist():
     ddl = _render("-x", f"url={URL}", "upgrade", "head", "--sql")
     for table in ("gw_output_schemas", "gw_call_log", "gw_drafts"):

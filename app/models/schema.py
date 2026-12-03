@@ -23,14 +23,13 @@ class GwOutputSchema(TenantMixin, Base):
     activated_at: Mapped[object | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("org_id", "schema_id", "version", name="uq_gw_output_schemas_schema_version"),
+        UniqueConstraint("schema_id", "version", name="uq_gw_output_schemas_schema_version"),
         CheckConstraint("status IN ('draft','active','retired')", name="ck_gw_output_schemas_status"),
         CheckConstraint("version >= 1", name="ck_gw_output_schemas_version"),
         # The database, not the service, is what guarantees "one active revision":
         # a second activation cannot slip in through a race.
         Index(
             "uq_gw_output_schemas_one_active",
-            "org_id",
             "schema_id",
             unique=True,
             postgresql_where=text("status = 'active'"),

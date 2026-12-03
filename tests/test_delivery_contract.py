@@ -77,6 +77,12 @@ def test_a_chinese_readme_exists_for_the_reviewer():
         assert token in zh, token
 
 
+def test_the_lock_file_pins_the_runtime():
+    lock = (ROOT / "requirements-lock.txt").read_text(encoding="utf-8")
+    for package in ("fastapi==", "SQLAlchemy==", "alembic==", "jsonschema==", "psycopg=="):
+        assert package in lock, package
+
+
 def test_ci_covers_postgres_16():
     workflow = (ROOT / "docs" / "ci.yml").read_text(encoding="utf-8")
     assert "pgvector/pgvector:pg16" in workflow

@@ -47,7 +47,8 @@ curl -s $H localhost:8002/api/gw/schemas -d '{
 draft --activate--> active      （原 active 版本变为 retired）
 ```
 
-`POST /api/gw/schemas` 先用 draft 2020-12 元模式校验文档，再以 `draft` 状态保存。
+`POST /api/gw/schemas` 先用 draft 2020-12 元模式校验文档，再以 `draft` 状态保存。schema 文档本身
+非法返回 `400` 并带位置；请求缺字段返回 `400 REQUEST_INVALID` 并带字段路径。
 `POST /api/gw/schemas/{schema_id}/versions/{version}/activate` 在**一个事务**内把当前
 active 版本置为 retired、目标版本置为 active，并返回相对上一版本的必填字段增删摘要：
 
@@ -58,11 +59,16 @@ active 版本置为 retired、目标版本置为 active，并返回相对上一�
          "required_removed":["agenda"],
          "required_unchanged":["title"],
          "properties_added":["start_date","venue"],
-         "properties_removed":["agenda"]}}
+         "properties_removed":["agenda"],
+         "required_added_nested":[],
+         "required_removed_nested":["address.city"]}}
 ```
 
+`schema_id` 是平台级目录键：`(schema_id, version)` 在整张表内唯一（与工单要求一致），行的
+`org_id` 记录该键归属哪个租户；其他租户不能为它新增版本（409），也不能启用它（404）。
+
 "同一 schema 只有一个 active"由数据库而不仅是服务代码保证：部分唯一索引
-`uq_gw_output_schemas_one_active ON (org_id, schema_id) WHERE status = 'active'` 使第二条
+`uq_gw_output_schemas_one_active ON (schema_id) WHERE status = 'active'` 使第二条
 active 行无法写入。服务先 flush 退役再启用，索引不会瞬间被违反；PostgreSQL 上再用
 事务级 advisory lock（`pg_advisory_xact_lock(hashtext(org_id || ':' || schema_id))`）串行化
 同一 schema 的并发启用，唯一索引冲突会重试，仍失败则返回 `409 ACTIVATION_CONFLICT`，
@@ -80,7 +86,7 @@ POST /api/gw/schemas  {"json_schema": {"type":"object",
 
 拒绝时不写入任何数据。不是 JSON 对象的文档（数组、数字）同样以 `path: "/"` 拒绝；`required`
 写错会给出 `/required`。请求字段刻意放宽类型，让这类文档进入校验器，而不是被请求解析变成
-没有位置的 `422`。
+没有位置的解析错误。
 
 ## 调用日志与草稿
 
@@ -113,7 +119,11 @@ gw_request_id}` 解析当前 active 版本，写入 `gw_call_log` 的 `schema_id
 | GET | `/api/gw/drafts/{draft_id}` | 任意网关服务凭据 |
 
 `GET /api/gw/schemas` 不传 `org_id` 时是跨租户的服务级视图（网关控制台）；传 `org_id`
-则按租户过滤。错误体统一为 `{"error": {"code", "message", "details"}}`，状态码为
+则按租户过滤。
+
+diff 在 `required_added`/`required_removed` 中报告顶层必填字段增删，并把对象属性内部的必填字段
+以点路径放在 `required_added_nested`/`required_removed_nested`（如 `address.city`），避免对象内部
+的改动在启用摘要里不可见；数组元素内部的 required 不展开（数组项的路径不是实例字段）。错误体统一为 `{"error": {"code", "message", "details"}}`，状态码为
 `400`/`401`/`403`/`404`/`409`/`422`。
 
 ## 数据表
@@ -121,7 +131,7 @@ gw_request_id}` 解析当前 active 版本，写入 `gw_call_log` 的 `schema_id
 `gw_output_schemas`：`schema_id`、`version`（>= 1）、`json_schema`（JSONB）、`status`
 （`draft`/`active`/`retired`）、`changelog`、`activated_at`，以及七个统一字段
 （`id` UUID、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`），
-唯一约束 `(org_id, schema_id, version)`，另有 active 部分唯一索引。
+唯一约束 `(schema_id, version)`，另有基于 `(schema_id)` 的 active 部分唯一索引。
 
 `gw_call_log`：`gw_request_id`（唯一）、`feature_code`、`schema_id`、`schema_version`、
 `outcome`，以及七个统一字段。
@@ -152,13 +162,16 @@ gw_request_id}` 解析当前 active 版本，写入 `gw_call_log` 的 `schema_id
 
 ## 验证结果
 
-* 干净虚拟环境（`python3 -m venv`，只装 `requirements-dev.txt`）：**57 passed, 1 skipped**
-  （原始日志 `docs/test-results.txt`）。跳过的是需要 `TEST_DATABASE_URL` 的双线程启用用例。
+* 干净虚拟环境（`python3 -m venv`，只装 `requirements-dev.txt`）：**84 passed, 4 skipped**
+  （原始日志 `docs/test-results.txt`）。跳过的是需要 `TEST_DATABASE_URL` 的 4 条 PostgreSQL 并发用例。
 * 真实 **PostgreSQL 16.2**（本机启动服务器，`TEST_DATABASE_URL` 指向它）：
   `alembic upgrade head` → `alembic check` → `alembic downgrade base` → `alembic upgrade head`，
-  随后 **58 passed, 0 failed**，含并发启用用例（`docs/pg16-test-results.txt`）。
+  随后 **88 passed, 0 failed**，含并发启用用例（`docs/pg16-test-results.txt`）。
 * CI 定义在 `docs/ci.yml`：Python 3.11/3.12 的 SQLite 任务，以及 `pgvector/pgvector:pg16`
   服务容器跑同一套 Alembic 往返与 pytest（部署仓库中复制到 `.github/workflows/ci.yml` 即可启用）。
+* 对抗性测试 `tests/test_adversarial.py` 覆盖：深层非法 `$defs`、错误 `type`、损坏的 `required`、
+  非对象根、空请求体、嵌套必填字段 diff、重新启用与幂等、软删除版本（调用/启用/草稿/目录键）、
+  可配置管理员角色下的 RBAC、租户隔离，以及 PostgreSQL 16 上 5 线程并发启用/新建（无 500，恰有 1 个 active）。
 * `docs/openapi.json` 与服务实际返回的文档完全一致（`tests/test_openapi.py`），
   修改接口后执行 `python3 scripts/export_openapi.py` 重新生成。
 
@@ -192,6 +205,17 @@ gw_request_id}` 解析当前 active 版本，写入 `gw_call_log` 的 `schema_id
 * 删除为软删除（`deleted_at`）；本单不提供删除版本的接口。
 * payload 校验是结构性的（类型、必填、已声明 format）；"日期必须在未来"这类业务规则属于
   持有该 schema 的功能。
+
+## 安全与可复现说明
+
+* 仓库公开是**交付要求**（公开仓库、匿名可读）。仓库内只有虚构数据（`ops.event_plan`、
+  `Hall B`、`alice@example.test`），没有真实个人或企业信息、客户名称与凭据；契约测试会扫描
+  全部文本文件，检查平台令牌、GitHub 令牌、云密钥与真实邮箱域名。
+* 生产密钥只存在于环境变量，不写入仓库、镜像或日志；服务不发起任何对外网络调用。
+* 交付的提交哈希不可变；若评审期间推送修复，`main` 头会移动，请以交付正文中的固定提交为准。
+* SQLite 只是本地便利：部分索引要求 SQLite >= 3.8（Python 3.11+ 自带的版本更高）。验收证据
+  以 PostgreSQL 16 实跑为准。
+* `requirements.txt` 为最低版本；`requirements-lock.txt` 固定干净环境实测的确切版本，便于逐字节复现。
 
 ## 不在本单范围
 

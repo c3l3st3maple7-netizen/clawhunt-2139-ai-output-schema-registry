@@ -149,13 +149,38 @@ def test_a_retired_revision_can_be_activated_again(client):
     assert back.json()["diff"]["base_version"] is None
 
 
-def test_activation_is_scoped_to_one_org(client, session):
+def test_a_catalog_key_can_only_be_created_once_across_orgs(client):
+    """(schema_id, version) is unique platform-wide, and the key has one owner."""
     client.post("/api/gw/schemas", json=body(), headers=ADMIN_HEADERS)
-    client.post("/api/gw/schemas", json=body(org_id=str(OTHER_ORG)), headers=ADMIN_HEADERS)
-    assert activate(client, 1, org_id=ORG).status_code == 200
-    assert activate(client, 1, org_id=OTHER_ORG).status_code == 200
+    duplicate = client.post("/api/gw/schemas", json=body(version=1, org_id=str(OTHER_ORG)), headers=ADMIN_HEADERS)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "SCHEMA_OWNED_BY_ANOTHER_ORG"
+
+
+def test_the_database_refuses_a_duplicate_catalog_key(client, session):
+    import pytest as _pytest
+    from sqlalchemy.exc import IntegrityError as _IntegrityError
+
+    client.post("/api/gw/schemas", json=body(), headers=ADMIN_HEADERS)
     session.expire_all()
-    assert len(session.scalars(select(GwOutputSchema).where(GwOutputSchema.status == "active")).all()) == 2
+    session.add(
+        GwOutputSchema(
+            org_id=OTHER_ORG, site_id=SITE, schema_id="ops.event_plan", version=1,
+            json_schema=V1, status="draft",
+        )
+    )
+    with _pytest.raises(_IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_another_org_cannot_activate_a_schema_it_does_not_own(client, session):
+    client.post("/api/gw/schemas", json=body(), headers=ADMIN_HEADERS)
+    response = activate(client, 1, org_id=OTHER_ORG)
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "SCHEMA_NOT_FOUND"
+    session.expire_all()
+    assert session.scalars(select(GwOutputSchema).where(GwOutputSchema.status == "active")).all() == []
 
 
 @pytest.mark.skipif(not TEST_DATABASE_URL, reason="needs a real server for two concurrent transactions")

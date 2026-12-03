@@ -96,15 +96,23 @@ def client(settings, engine):
         yield c
 
 
-def body(schema_id="ops.event_plan", json_schema=None, **overrides):
+_UNSET = object()
+
+
+def body(schema_id="ops.event_plan", json_schema=_UNSET, **overrides):
     payload = {
         "org_id": str(ORG),
         "site_id": str(SITE),
         "schema_id": schema_id,
-        "json_schema": V1 if json_schema is None else json_schema,
+        "json_schema": V1 if json_schema is _UNSET else json_schema,
         "changelog": "fixture",
     }
-    payload.update(overrides)
+    payload.update(
+        {
+            key: (str(value) if key in ("org_id", "site_id") and value is not None else value)
+            for key, value in overrides.items()
+        }
+    )
     return payload
 
 

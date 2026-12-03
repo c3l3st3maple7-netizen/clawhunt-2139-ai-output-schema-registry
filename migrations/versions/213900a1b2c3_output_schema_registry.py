@@ -41,7 +41,7 @@ def upgrade() -> None:
         sa.Column('changelog', sa.Text(), nullable=True),
         sa.Column('activated_at', sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint('id'),
-        sa.UniqueConstraint('org_id', 'schema_id', 'version', name='uq_gw_output_schemas_schema_version'),
+        sa.UniqueConstraint('schema_id', 'version', name='uq_gw_output_schemas_schema_version'),
         sa.CheckConstraint("status IN ('draft','active','retired')", name='ck_gw_output_schemas_status'),
         sa.CheckConstraint('version >= 1', name='ck_gw_output_schemas_version'),
     )
@@ -51,7 +51,7 @@ def upgrade() -> None:
     op.create_index(
         'uq_gw_output_schemas_one_active',
         'gw_output_schemas',
-        ['org_id', 'schema_id'],
+        ['schema_id'],
         unique=True,
         postgresql_where=sa.text("status = 'active'"),
         sqlite_where=sa.text("status = 'active'"),

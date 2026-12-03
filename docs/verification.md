@@ -10,7 +10,7 @@ Everything below was executed in this repository; the raw outputs are next to th
 | FastAPI / SQLAlchemy / Alembic | 0.165.0 / 2.1.9 / 1.20.1 |
 | jsonschema | 4.26.0 (draft 2020-12 meta-schema) |
 | PostgreSQL (live run) | 16.2, server timezone UTC |
-| SQLite | 3.45 (laptop / clean-room run) |
+| SQLite | 3.46.1 (laptop / clean-room run) |
 
 ## 1. Clean room
 
@@ -24,8 +24,8 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -v
 ```
 
-Result: `57 passed, 1 skipped` — the skip is the two-thread activation test, which needs a
-real server. Full log: `docs/test-results.txt`.
+Result: `84 passed, 4 skipped` — the four skips are the PostgreSQL-only concurrency
+tests, which need a real server. Full log: `docs/test-results.txt`.
 
 ## 2. PostgreSQL 16 live
 
@@ -41,7 +41,7 @@ python -m alembic upgrade head
 TEST_DATABASE_URL=... python -m pytest -v
 ```
 
-Result: `58 passed, 0 failed`, including
+Result: `88 passed, 0 failed`, including
 `tests/test_activation.py::test_two_concurrent_activations_leave_one_active_revision`
 (two threads activating v2 and v3 at once: both answered `200`, exactly one `active` row,
 the other two `retired`). Full log with `select version()`, the `\d` output of all three
@@ -49,6 +49,22 @@ tables and the Alembic transcript: `docs/pg16-test-results.txt`.
 
 The schema stores no vectors, so `pgvector` is not required for this ticket; the CI job
 still runs inside `pgvector/pgvector:pg16`, matching the platform convention.
+
+## 2b. Adversarial pass (`tests/test_adversarial.py`)
+
+* Malformed schema documents: nested `$defs` errors, `type` array with a non-string, broken
+  `required`, `properties` not an object, non-object roots (`null`, string, number, array,
+  boolean) → all `400 SCHEMA_DEFINITION_INVALID` with a path; empty/missing request fields
+  → `400 REQUEST_INVALID` with the field path.
+* Diff corners: nested required fields reported by dotted path, removal reported, diff
+  computed against the previous numbered revision, first activation, re-activating a
+  retired revision, idempotent re-activation.
+* Soft delete: active revision hidden from calls, activation, listing and drafts; the
+  catalog key stays occupied.
+* RBAC with a configurable admin role; tenant-scoped listing, call log and draft reads.
+* PostgreSQL 16 concurrency: five simultaneous activations and five simultaneous creates
+  (separate clients, real server) → no 500, exactly one active revision, versions 1–5
+  unique.
 
 ## 3. Running service (uvicorn + curl, migrated SQLite)
 

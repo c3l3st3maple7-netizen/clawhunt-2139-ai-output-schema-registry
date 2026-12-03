@@ -4,9 +4,10 @@ Three rules live here:
 
   * a schema is validated against the JSON Schema draft 2020-12 meta-schema before it
     is stored, and a rejection names where the schema itself is wrong;
-  * activating a revision retires the previous active one in the same transaction, and
-    a partial unique index makes a second active revision impossible at the database
-    level, not only in this code;
+  * `schema_id` is the platform-wide catalog key: `(schema_id, version)` is unique and
+    activating a revision retires the previous active one in the same transaction. A
+    partial unique index on `schema_id WHERE status = 'active'` makes a second active
+    revision impossible at the database level, not only in this code;
   * concurrent activations of the same schema are serialised (a PostgreSQL advisory
     transaction lock, plus a retry for the unique index) instead of racing into a 500.
 """
@@ -68,12 +69,19 @@ class ActivationConflict(RegistryError):
     status = 409
 
 
+class SchemaOwnedByAnotherOrg(RegistryError):
+    """The catalog key exists and belongs to a different tenant."""
+
+    code = "SCHEMA_OWNED_BY_ANOTHER_ORG"
+    status = 409
+
+
 def _pointer(parts) -> str:
     return "/" + "/".join(str(p) for p in parts) if parts else "/"
 
 
 def _json_pointer(parts) -> str:
-    """RFC 6901 pointer used by jsonschema's own `json_path` (starts with `$`)."""
+    """RFC 6901 pointer used when jsonschema does not supply its own json_path."""
     return "$" + "".join(f"/{str(p).replace('~', '~0').replace('/', '~1')}" for p in parts)
 
 
@@ -138,6 +146,29 @@ def _properties(document: dict) -> list[str]:
     return sorted((document.get("properties") or {}).keys())
 
 
+def nested_required(document: dict, prefix: str = "") -> set[str]:
+    """Required fields inside object properties, as dotted paths (`address.city`).
+
+    Top-level `required` has its own pair of lists in the activation diff; this is the
+    part a schema author changes without touching the top level, and it must not be
+    invisible in the summary. Arrays of objects are not traversed: a path into an item
+    is not a field of the instance.
+    """
+    found: set[str] = set()
+    properties = document.get("properties") or {}
+    if not isinstance(properties, dict):
+        return found
+    for name, child in properties.items():
+        if not isinstance(child, dict):
+            continue
+        path = f"{prefix}{name}"
+        for required in child.get("required") or []:
+            if isinstance(required, str):
+                found.add(f"{path}.{required}")
+        found |= nested_required(child, path + ".")
+    return found
+
+
 @dataclass(frozen=True)
 class RequiredDiff:
     base_version: int | None
@@ -146,6 +177,8 @@ class RequiredDiff:
     unchanged: list[str]
     properties_added: list[str]
     properties_removed: list[str]
+    nested_added: list[str]
+    nested_removed: list[str]
 
     def as_dict(self) -> dict:
         return {
@@ -155,6 +188,8 @@ class RequiredDiff:
             "required_unchanged": self.unchanged,
             "properties_added": self.properties_added,
             "properties_removed": self.properties_removed,
+            "required_added_nested": self.nested_added,
+            "required_removed_nested": self.nested_removed,
         }
 
 
@@ -168,13 +203,15 @@ def diff_required(new: dict, base: dict | None, *, base_version: int | None) -> 
         unchanged=sorted(new_required & base_required),
         properties_added=sorted(set(_properties(new)) - set(_properties(base or {}))),
         properties_removed=sorted(set(_properties(base or {})) - set(_properties(new))),
+        nested_added=sorted(nested_required(new) - nested_required(base or {})),
+        nested_removed=sorted(nested_required(base or {}) - nested_required(new)),
     )
 
 
-def _row(session: Session, org_id: uuid.UUID, schema_id: str, version: int) -> GwOutputSchema | None:
+def _row(session: Session, schema_id: str, version: int) -> GwOutputSchema | None:
+    """One revision by catalog key. `schema_id` is platform-wide, not per tenant."""
     return session.scalar(
         select(GwOutputSchema).where(
-            GwOutputSchema.org_id == org_id,
             GwOutputSchema.schema_id == schema_id,
             GwOutputSchema.version == version,
             GwOutputSchema.deleted_at.is_(None),
@@ -182,9 +219,8 @@ def _row(session: Session, org_id: uuid.UUID, schema_id: str, version: int) -> G
     )
 
 
-def active_row(session: Session, org_id: uuid.UUID, schema_id: str, *, for_update: bool = False) -> GwOutputSchema | None:
+def active_row(session: Session, schema_id: str, *, for_update: bool = False) -> GwOutputSchema | None:
     stmt = select(GwOutputSchema).where(
-        GwOutputSchema.org_id == org_id,
         GwOutputSchema.schema_id == schema_id,
         GwOutputSchema.status == "active",
         GwOutputSchema.deleted_at.is_(None),
@@ -194,20 +230,17 @@ def active_row(session: Session, org_id: uuid.UUID, schema_id: str, *, for_updat
     return session.scalar(stmt)
 
 
-def next_version(session: Session, org_id: uuid.UUID, schema_id: str) -> int:
+def next_version(session: Session, schema_id: str) -> int:
     highest = session.scalar(
-        select(func.max(GwOutputSchema.version)).where(
-            GwOutputSchema.org_id == org_id, GwOutputSchema.schema_id == schema_id
-        )
+        select(func.max(GwOutputSchema.version)).where(GwOutputSchema.schema_id == schema_id)
     )
     return int(highest or 0) + 1
 
 
-def previous_version_row(session: Session, org_id: uuid.UUID, schema_id: str, version: int) -> GwOutputSchema | None:
+def previous_version_row(session: Session, schema_id: str, version: int) -> GwOutputSchema | None:
     return session.scalar(
         select(GwOutputSchema)
         .where(
-            GwOutputSchema.org_id == org_id,
             GwOutputSchema.schema_id == schema_id,
             GwOutputSchema.version < version,
             GwOutputSchema.deleted_at.is_(None),
@@ -230,15 +263,28 @@ def create_version(
 ) -> tuple[GwOutputSchema, RequiredDiff]:
     validate_schema_document(json_schema)
     explicit_version = version is not None
+    # Version allocation is serialised per schema on PostgreSQL, so concurrent creates
+    # cannot both compute the same "next" number and one lose with a spurious 409.
+    _lock_schema(session, schema_id)
+    owner = session.scalar(
+        select(GwOutputSchema.org_id)
+        .where(GwOutputSchema.schema_id == schema_id, GwOutputSchema.deleted_at.is_(None))
+        .limit(1)
+    )
+    if owner is not None and owner != org_id:
+        raise SchemaOwnedByAnotherOrg(
+            f"{schema_id} belongs to another tenant", details={"schema_id": schema_id}
+        )
 
     for attempt in range(2):
-        version = version if explicit_version else next_version(session, org_id, schema_id)
-        existing = _row(session, org_id, schema_id, version)
+        version = version if explicit_version else next_version(session, schema_id)
+        existing = _row(session, schema_id, version)
         if existing is not None:
             raise SchemaVersionConflict(
-                f"{schema_id} v{version} already exists", details={"schema_id": schema_id, "version": version}
+                f"{schema_id} v{version} already exists",
+                details={"schema_id": schema_id, "version": version, "owner_org_id": str(existing.org_id)},
             )
-        base = previous_version_row(session, org_id, schema_id, version)
+        base = previous_version_row(session, schema_id, version)
         diff = diff_required(json_schema, base.json_schema if base else None, base_version=base.version if base else None)
         row = GwOutputSchema(
             org_id=org_id,
@@ -267,7 +313,7 @@ def create_version(
     raise SchemaVersionConflict(f"{schema_id} could not allocate a version", details={"schema_id": schema_id})
 
 
-def _lock_schema(session: Session, org_id: uuid.UUID, schema_id: str) -> None:
+def _lock_schema(session: Session, schema_id: str) -> None:
     """Serialise activations of one schema on PostgreSQL.
 
     The advisory lock is held until the surrounding transaction ends, so two
@@ -277,20 +323,22 @@ def _lock_schema(session: Session, org_id: uuid.UUID, schema_id: str) -> None:
     if session.get_bind().dialect.name == "postgresql":
         session.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-            {"key": f"gw_output_schemas:{org_id}:{schema_id}"},
+            {"key": f"gw_output_schemas:{schema_id}"},
         )
 
 
 def _activate_once(
     session: Session, *, org_id: uuid.UUID, schema_id: str, version: int, actor: str
 ) -> dict:
-    _lock_schema(session, org_id, schema_id)
-    target = _row(session, org_id, schema_id, version)
-    if target is None:
+    _lock_schema(session, schema_id)
+    target = _row(session, schema_id, version)
+    # The catalog key is platform-wide but a revision is owned by the org that wrote
+    # it: another tenant cannot activate it, and is not told that it exists.
+    if target is None or target.org_id != org_id:
         raise SchemaNotFound(
             f"{schema_id} v{version} does not exist", details={"schema_id": schema_id, "version": version}
         )
-    current = active_row(session, org_id, schema_id, for_update=True)
+    current = active_row(session, schema_id, for_update=True)
     retired = None
     if current is not None and current.id != target.id:
         current.status = "retired"
@@ -304,7 +352,7 @@ def _activate_once(
     target.created_by = target.created_by or actor
     session.flush()
 
-    base = previous_version_row(session, org_id, schema_id, version)
+    base = previous_version_row(session, schema_id, version)
     diff = diff_required(target.json_schema, base.json_schema if base else None, base_version=base.version if base else None)
     return {
         "schema_id": schema_id,
@@ -377,8 +425,9 @@ def list_versions_all(
     )
 
 
-def resolve_active(session: Session, *, org_id: uuid.UUID, schema_id: str) -> GwOutputSchema:
-    row = active_row(session, org_id, schema_id)
+def resolve_active(session: Session, *, schema_id: str) -> GwOutputSchema:
+    """The active revision of the catalog key, resolved at call time."""
+    row = active_row(session, schema_id)
     if row is None:
         raise NoActiveSchema(
             f"{schema_id} has no active revision", details={"schema_id": schema_id}
@@ -386,8 +435,8 @@ def resolve_active(session: Session, *, org_id: uuid.UUID, schema_id: str) -> Gw
     return row
 
 
-def version_row(session: Session, *, org_id: uuid.UUID, schema_id: str, version: int) -> GwOutputSchema:
-    row = _row(session, org_id, schema_id, version)
+def version_row(session: Session, *, schema_id: str, version: int) -> GwOutputSchema:
+    row = _row(session, schema_id, version)
     if row is None:
         raise SchemaNotFound(
             f"{schema_id} v{version} does not exist", details={"schema_id": schema_id, "version": version}

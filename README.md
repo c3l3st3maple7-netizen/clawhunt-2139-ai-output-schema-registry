@@ -50,7 +50,8 @@ draft --activate--> active      (the previously active revision becomes retired)
 ```
 
 `POST /api/gw/schemas` validates the document against the draft 2020-12 meta-schema and
-stores it as `draft`. `POST /api/gw/schemas/{schema_id}/versions/{version}/activate`
+stores it as `draft`. A malformed *schema document* is `400` with a location; a request
+that is missing a field is `400 REQUEST_INVALID` with the field path. `POST /api/gw/schemas/{schema_id}/versions/{version}/activate`
 retires the current active revision and activates the target **in one transaction**, then
 returns the difference in required fields against the previous revision:
 
@@ -61,11 +62,17 @@ returns the difference in required fields against the previous revision:
           "required_removed": ["agenda"],
           "required_unchanged": ["title"],
           "properties_added": ["start_date", "venue"],
-          "properties_removed": ["agenda"]}}
+          "properties_removed": ["agenda"],
+          "required_added_nested": [],
+          "required_removed_nested": ["address.city"]}}
 ```
 
+`schema_id` is the platform-wide catalog key: `(schema_id, version)` is unique across the
+whole table, exactly as the ticket specifies, and the row's `org_id` records which tenant
+owns the key. Another tenant cannot add a revision to it (`409`) or activate it (`404`).
+
 "One active revision per schema" is enforced by the database, not only by this code: a
-partial unique index `uq_gw_output_schemas_one_active ON (org_id, schema_id) WHERE
+partial unique index `uq_gw_output_schemas_one_active ON (schema_id) WHERE
 status = 'active'` makes a second active row impossible. The service flushes the
 retirement before the activation so the index is never momentarily violated; on
 PostgreSQL a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtext(org_id || ':' ||
@@ -85,7 +92,7 @@ POST /api/gw/schemas  {"json_schema": {"type": "object",
 Nothing is stored on a refusal. A document that is not a JSON object (a list, a number)
 is refused the same way with `path: "/"`; a broken `required` names `/required`. The
 request field is typed loosely on purpose so these documents reach the validator instead
-of being turned into a schema-free `422` by request parsing.
+of being turned into a schema-free parse error by request parsing.
 
 ## The call log and the draft
 
@@ -121,7 +128,13 @@ with `422 DRAFT_SCHEMA_VIOLATION` carrying every error location.
 | GET | `/api/gw/drafts/{draft_id}` | any gateway service credential |
 
 `GET /api/gw/schemas` without `org_id` is the service-level view across tenants (the
-gateway console); with `org_id` it is tenant-scoped. Error bodies are one shape:
+gateway console); with `org_id` it is tenant-scoped.
+
+The diff reports top-level `required` changes in `required_added` / `required_removed`, and
+required fields inside object properties as dotted paths in `required_added_nested` /
+`required_removed_nested` (for example `address.city`), so a change buried in an object is
+not invisible in the activation summary. Arrays of objects are not traversed: a path into
+an array item is not a field of the instance. Error bodies are one shape:
 `{"error": {"code", "message", "details"}}` with `400`, `401`, `403`, `404`, `409`, `422`.
 
 ## Tables
@@ -129,7 +142,7 @@ gateway console); with `org_id` it is tenant-scoped. Error bodies are one shape:
 `gw_output_schemas`: `schema_id`, `version` (>= 1), `json_schema` (JSONB), `status`
 (`draft` / `active` / `retired`), `changelog`, `activated_at`, the seven unified columns
 (`id` UUID, `org_id`, `site_id`, `created_at`, `created_by`, `updated_at`, `deleted_at`),
-unique `(org_id, schema_id, version)`, unique active partial index.
+unique `(schema_id, version)`, unique active partial index on `(schema_id)`.
 
 `gw_call_log`: `gw_request_id` (unique), `feature_code`, `schema_id`, `schema_version`,
 `outcome`, the seven unified columns.
@@ -162,15 +175,20 @@ active index.
 ## Verification results
 
 * Clean virtualenv (`python3 -m venv`, only `requirements-dev.txt`):
-  **57 passed, 1 skipped** (`docs/test-results.txt`). The skip is the two-thread
-  activation test, which requires `TEST_DATABASE_URL`.
+  **84 passed, 4 skipped** (`docs/test-results.txt`). The four skips are the
+  PostgreSQL-only concurrency tests, which require `TEST_DATABASE_URL`.
 * Real **PostgreSQL 16.2** (server started locally, `TEST_DATABASE_URL` pointing at it):
   `alembic upgrade head` → `alembic check` → `alembic downgrade base` → `alembic upgrade
-  head`, then **58 passed, 0 failed** — including the concurrent activation test
+  head`, then **88 passed, 0 failed** — including the concurrent activation test
   (`docs/pg16-test-results.txt`).
 * CI definition in `docs/ci.yml`: SQLite on Python 3.11/3.12, plus a `pgvector/pgvector:pg16`
   service container running the same Alembic round-trip and pytest. Copy it to
   `.github/workflows/ci.yml` in the deployment repository to enable it.
+* An adversarial pass (`tests/test_adversarial.py`) covers deeply nested invalid `$defs`,
+  wrong `type`, broken `required`, non-object roots, empty bodies, nested-required diffs,
+  re-activation and idempotency, soft-deleted revisions (calls, activation, drafts,
+  catalog key), RBAC with a configurable admin role, tenant isolation, and 5-thread
+  concurrent activation/creation on PostgreSQL 16 (no 500, exactly one active).
 * `docs/openapi.json` is byte-for-byte the document the service serves
   (`tests/test_openapi.py`); regenerate with `python3 scripts/export_openapi.py`.
 
@@ -210,6 +228,21 @@ so the schema needs no extension — it runs on a plain PostgreSQL 16.
 * Payload validation is structural (types, required, formats where declared). Business
   rules such as "the date must be in the future" belong to the feature that owns the
   schema.
+
+## Security and reproducibility notes
+
+* The repository is public **because the delivery requires it** (public repository, anonymous
+  read). It contains only fictional data (`ops.event_plan`, `Hall B`, `alice@example.test`) and
+  no real personal or company data, no client name and no credential; the contract test scans
+  every text file for platform tokens, GitHub tokens, cloud keys and real mailbox domains.
+* Production secrets are environment-only and never written to the repository, the image or a
+  log. The service makes no outbound network call.
+* The delivered commit is immutable; the `main` head can move if review fixes are pushed, so
+  review the pinned commit hash named in the delivery.
+* SQLite is a laptop convenience: the partial index needs SQLite >= 3.8 (Python 3.11+ ships a
+  newer one). The acceptance evidence is the PostgreSQL 16 run.
+* `requirements.txt` lists minimum versions; `requirements-lock.txt` pins the exact versions of
+  the clean-room run for a reproducible install.
 
 ## Not in scope
 

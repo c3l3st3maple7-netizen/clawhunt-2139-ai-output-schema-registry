@@ -1,4 +1,4 @@
-# Clean-room run for #2139 (generated 2026-12-03T01:48:20Z)
+# Clean-room run for #2139 (generated 2026-12-03T02:03:21Z)
 $ python3 -V
 Python 3.12.16
 $ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -11,6 +11,8 @@ pydantic==2.14.4
 pytest==9.2.0
 SQLAlchemy==2.1.9
 uvicorn==0.55.0
+$ python -c 'import sqlite3; print(sqlite3.sqlite_version)'
+3.46.1
 
 $ .venv/bin/python -m alembic upgrade head
 INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
@@ -43,15 +45,16 @@ rootdir: $REPO
 configfile: pytest.ini
 testpaths: tests
 plugins: anyio-4.16.0
-collected 58 items
+collected 88 items
 
-tests/test_activation.py ...........s                                    [ 20%]
-tests/test_call_log.py ........                                          [ 34%]
-tests/test_delivery_contract.py ......                                   [ 44%]
-tests/test_drafts.py ........                                            [ 58%]
-tests/test_metaschema.py .................                               [ 87%]
-tests/test_openapi.py ..                                                 [ 91%]
-tests/test_postgres_ddl.py .....                                         [100%]
+tests/test_activation.py .............s                                  [ 15%]
+tests/test_adversarial.py .......................sss                     [ 45%]
+tests/test_call_log.py ........                                          [ 54%]
+tests/test_delivery_contract.py .......                                  [ 62%]
+tests/test_drafts.py ........                                            [ 71%]
+tests/test_metaschema.py .................                               [ 90%]
+tests/test_openapi.py ..                                                 [ 93%]
+tests/test_postgres_ddl.py ......                                        [100%]
 
 =============================== warnings summary ===============================
 .venv/lib/python3.12/site-packages/fastapi/testclient.py:1
@@ -59,5 +62,5 @@ tests/test_postgres_ddl.py .....                                         [100%]
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-================== 57 passed, 1 skipped, 1 warning in 16.04s ===================
+================== 84 passed, 4 skipped, 1 warning in 13.63s ===================
 # pytest exit status: 0
