@@ -162,11 +162,11 @@ diff 在 `required_added`/`required_removed` 中报告顶层必填字段增删�
 
 ## 验证结果
 
-* 干净虚拟环境（`python3 -m venv`，只装 `requirements-dev.txt`）：**84 passed, 4 skipped**
+* 干净虚拟环境（`python3 -m venv`，只装 `requirements-dev.txt`）：**86 passed, 4 skipped**
   （原始日志 `docs/test-results.txt`）。跳过的是需要 `TEST_DATABASE_URL` 的 4 条 PostgreSQL 并发用例。
 * 真实 **PostgreSQL 16.2**（本机启动服务器，`TEST_DATABASE_URL` 指向它）：
   `alembic upgrade head` → `alembic check` → `alembic downgrade base` → `alembic upgrade head`，
-  随后 **88 passed, 0 failed**，含并发启用用例（`docs/pg16-test-results.txt`）。
+  随后 **90 passed, 0 failed**，含并发启用用例（`docs/pg16-test-results.txt`）。
 * CI 定义在 `docs/ci.yml`：Python 3.11/3.12 的 SQLite 任务，以及 `pgvector/pgvector:pg16`
   服务容器跑同一套 Alembic 往返与 pytest（部署仓库中复制到 `.github/workflows/ci.yml` 即可启用）。
 * 对抗性测试 `tests/test_adversarial.py` 覆盖：深层非法 `$defs`、错误 `type`、损坏的 `required`、
@@ -211,11 +211,11 @@ diff 在 `required_added`/`required_removed` 中报告顶层必填字段增删�
 * 仓库公开是**交付要求**（公开仓库、匿名可读）。仓库内只有虚构数据（`ops.event_plan`、
   `Hall B`、`alice@example.test`），没有真实个人或企业信息、客户名称与凭据；契约测试会扫描
   全部文本文件，检查平台令牌、GitHub 令牌、云密钥与真实邮箱域名。
-* 生产密钥只存在于环境变量，不写入仓库、镜像或日志；服务不发起任何对外网络调用。
+* 生产密钥只存在于环境变量，不写入仓库、镜像或日志；快速开始里的示例令牌仅限本地，部署令牌必须是高熵密钥（32+ 随机字节）并按凭据轮换；服务不发起任何对外网络调用。
 * 交付的提交哈希不可变；若评审期间推送修复，`main` 头会移动，请以交付正文中的固定提交为准。
 * SQLite 只是本地便利：部分索引要求 SQLite >= 3.8（Python 3.11+ 自带的版本更高）。验收证据
   以 PostgreSQL 16 实跑为准。
-* `requirements.txt` 为最低版本；`requirements-lock.txt` 固定干净环境实测的确切版本，便于逐字节复现。
+* `requirements.txt` 为最低版本；`requirements-lock.txt` 固定干净环境实测的确切版本，便于逐字节复现；`pyproject.toml` 声明了包结构（也可 `pip install .`）。
 
 ## 不在本单范围
 

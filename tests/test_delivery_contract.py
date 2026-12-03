@@ -77,6 +77,15 @@ def test_a_chinese_readme_exists_for_the_reviewer():
         assert token in zh, token
 
 
+def test_pyproject_declares_the_package():
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["requires-python"] == ">=3.11"
+    assert any(dep.startswith("fastapi") for dep in project["dependencies"])
+    assert "app" in (ROOT / "pyproject.toml").read_text()
+
+
 def test_the_lock_file_pins_the_runtime():
     lock = (ROOT / "requirements-lock.txt").read_text(encoding="utf-8")
     for package in ("fastapi==", "SQLAlchemy==", "alembic==", "jsonschema==", "psycopg=="):

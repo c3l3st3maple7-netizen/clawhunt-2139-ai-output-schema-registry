@@ -175,11 +175,11 @@ active index.
 ## Verification results
 
 * Clean virtualenv (`python3 -m venv`, only `requirements-dev.txt`):
-  **84 passed, 4 skipped** (`docs/test-results.txt`). The four skips are the
+  **86 passed, 4 skipped** (`docs/test-results.txt`). The four skips are the
   PostgreSQL-only concurrency tests, which require `TEST_DATABASE_URL`.
 * Real **PostgreSQL 16.2** (server started locally, `TEST_DATABASE_URL` pointing at it):
   `alembic upgrade head` → `alembic check` → `alembic downgrade base` → `alembic upgrade
-  head`, then **88 passed, 0 failed** — including the concurrent activation test
+  head`, then **90 passed, 0 failed** — including the concurrent activation test
   (`docs/pg16-test-results.txt`).
 * CI definition in `docs/ci.yml`: SQLite on Python 3.11/3.12, plus a `pgvector/pgvector:pg16`
   service container running the same Alembic round-trip and pytest. Copy it to
@@ -236,13 +236,16 @@ so the schema needs no extension — it runs on a plain PostgreSQL 16.
   no real personal or company data, no client name and no credential; the contract test scans
   every text file for platform tokens, GitHub tokens, cloud keys and real mailbox domains.
 * Production secrets are environment-only and never written to the repository, the image or a
-  log. The service makes no outbound network call.
+  log. The sample tokens in Quick start are local-only: a deployment token must be a
+  high-entropy secret (32+ random bytes) and rotated like any other credential. The service
+  makes no outbound network call.
 * The delivered commit is immutable; the `main` head can move if review fixes are pushed, so
   review the pinned commit hash named in the delivery.
 * SQLite is a laptop convenience: the partial index needs SQLite >= 3.8 (Python 3.11+ ships a
   newer one). The acceptance evidence is the PostgreSQL 16 run.
 * `requirements.txt` lists minimum versions; `requirements-lock.txt` pins the exact versions of
-  the clean-room run for a reproducible install.
+  the clean-room run for a reproducible install, and `pyproject.toml` declares the package
+  (`pip install .` works too).
 
 ## Not in scope
 

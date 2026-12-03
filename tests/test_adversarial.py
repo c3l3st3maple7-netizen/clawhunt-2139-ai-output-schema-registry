@@ -166,6 +166,27 @@ def test_a_soft_deleted_revision_still_occupies_the_catalog_key(client, session)
     assert duplicate.json()["error"]["code"] == "SCHEMA_VERSION_EXISTS"
 
 
+def test_activation_after_the_active_revision_was_soft_deleted(client, session):
+    """A soft-deleted active row must not block the next activation."""
+    create(client, V1)
+    create(client, V2)
+    assert activate(client, 1).status_code == 200
+    session.execute(
+        update(GwOutputSchema)
+        .where(GwOutputSchema.schema_id == "ops.event_plan", GwOutputSchema.status == "active")
+        .values(deleted_at=datetime.now(timezone.utc))
+    )
+    session.commit()
+
+    promoted = activate(client, 2)
+    assert promoted.status_code == 200, promoted.text
+    assert promoted.json()["retired_version"] is None      # the hidden row is not reported
+    session.expire_all()
+    rows = {row.version: row.status for row in session.scalars(select(GwOutputSchema)).all()}
+    assert rows == {1: "retired", 2: "active"}
+    assert call(client, gw_request_id="gw-req-after-soft").json()["schema_version"] == 2
+
+
 def test_a_draft_for_a_soft_deleted_revision_is_404(client, session):
     create(client, V1)
     assert activate(client, 1).status_code == 200

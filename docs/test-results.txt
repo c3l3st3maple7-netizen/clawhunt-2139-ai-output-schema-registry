@@ -1,4 +1,4 @@
-# Clean-room run for #2139 (generated 2026-12-03T02:03:21Z)
+# Clean-room run for #2139 (generated 2026-12-03T02:09:59Z)
 $ python3 -V
 Python 3.12.16
 $ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -45,14 +45,14 @@ rootdir: $REPO
 configfile: pytest.ini
 testpaths: tests
 plugins: anyio-4.16.0
-collected 88 items
+collected 90 items
 
 tests/test_activation.py .............s                                  [ 15%]
-tests/test_adversarial.py .......................sss                     [ 45%]
+tests/test_adversarial.py ........................sss                    [ 45%]
 tests/test_call_log.py ........                                          [ 54%]
-tests/test_delivery_contract.py .......                                  [ 62%]
-tests/test_drafts.py ........                                            [ 71%]
-tests/test_metaschema.py .................                               [ 90%]
+tests/test_delivery_contract.py ........                                 [ 63%]
+tests/test_drafts.py ........                                            [ 72%]
+tests/test_metaschema.py .................                               [ 91%]
 tests/test_openapi.py ..                                                 [ 93%]
 tests/test_postgres_ddl.py ......                                        [100%]
 
@@ -62,5 +62,5 @@ tests/test_postgres_ddl.py ......                                        [100%]
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-================== 84 passed, 4 skipped, 1 warning in 13.63s ===================
+================== 86 passed, 4 skipped, 1 warning in 17.49s ===================
 # pytest exit status: 0

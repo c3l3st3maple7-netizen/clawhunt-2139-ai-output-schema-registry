@@ -338,14 +338,28 @@ def _activate_once(
         raise SchemaNotFound(
             f"{schema_id} v{version} does not exist", details={"schema_id": schema_id, "version": version}
         )
-    current = active_row(session, schema_id, for_update=True)
+    # Retire every other active row, including one that was soft-deleted while it was
+    # active: such a row still occupies the partial unique index, so leaving it alone
+    # would make the next activation collide with a hidden row. The first non-deleted
+    # one is what the response reports as `retired_version`.
+    others = session.scalars(
+        select(GwOutputSchema)
+        .where(
+            GwOutputSchema.schema_id == schema_id,
+            GwOutputSchema.status == "active",
+            GwOutputSchema.id != target.id,
+        )
+        .with_for_update()
+    ).all()
     retired = None
-    if current is not None and current.id != target.id:
-        current.status = "retired"
+    for row in others:
+        row.status = "retired"
+        if row.deleted_at is None and retired is None:
+            retired = row.version
+    if others:
         # Flush the retirement before the activation: the partial unique index allows
         # one active row per schema, and the database checks it on every statement.
         session.flush()
-        retired = current.version
     target.status = "active"
     target.activated_at = datetime.now(timezone.utc)
     target.updated_at = datetime.now(timezone.utc)

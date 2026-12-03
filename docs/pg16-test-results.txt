@@ -1,4 +1,4 @@
-# PostgreSQL 16 evidence for #2139 (generated 2026-12-03T02:00:37Z)
+# PostgreSQL 16 evidence for #2139 (generated 2026-12-03T02:06:41Z)
 
 $ psql -c 'select version()'
 PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 10.2.1 20210130 (Red Hat 10.2.1-11), 64-bit
@@ -120,7 +120,7 @@ configfile: pytest.ini
 testpaths: tests
 plugins: platformdirs-4.14.9, asyncio-1.5.0, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 88 items
+collecting ... collected 90 items
 
 tests/test_activation.py::test_activation_retires_the_previous_revision PASSED [  1%]
 tests/test_activation.py::test_only_one_active_revision_can_exist_in_the_database PASSED [  2%]
@@ -129,35 +129,36 @@ tests/test_activation.py::test_activation_reports_added_and_removed_required_fie
 tests/test_activation.py::test_first_activation_has_an_empty_diff PASSED [  5%]
 tests/test_activation.py::test_activating_the_same_revision_twice_is_idempotent PASSED [  6%]
 tests/test_activation.py::test_activating_an_unknown_revision_is_404 PASSED [  7%]
-tests/test_activation.py::test_activation_needs_the_admin_role PASSED    [  9%]
+tests/test_activation.py::test_activation_needs_the_admin_role PASSED    [  8%]
 tests/test_activation.py::test_a_retired_revision_is_listed_with_its_status PASSED [ 10%]
 tests/test_activation.py::test_a_retired_revision_can_be_activated_again PASSED [ 11%]
 tests/test_activation.py::test_a_catalog_key_can_only_be_created_once_across_orgs PASSED [ 12%]
 tests/test_activation.py::test_the_database_refuses_a_duplicate_catalog_key PASSED [ 13%]
 tests/test_activation.py::test_another_org_cannot_activate_a_schema_it_does_not_own PASSED [ 14%]
 tests/test_activation.py::test_two_concurrent_activations_leave_one_active_revision PASSED [ 15%]
-tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document0-/$defs/Address/type] PASSED [ 17%]
-tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document1-/properties] PASSED [ 18%]
-tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document2-required] PASSED [ 19%]
+tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document0-/$defs/Address/type] PASSED [ 16%]
+tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document1-/properties] PASSED [ 17%]
+tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document2-required] PASSED [ 18%]
 tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document3-/type] PASSED [ 20%]
 tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document4-/properties/a/required] PASSED [ 21%]
 tests/test_adversarial.py::test_a_deeply_invalid_schema_is_400_with_a_location[document5-/$defs/A/$defs/B/type] PASSED [ 22%]
 tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[None] PASSED [ 23%]
-tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[not-a-schema] PASSED [ 25%]
-tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[42] PASSED [ 26%]
-tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[document3] PASSED [ 27%]
-tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[True] PASSED [ 28%]
-tests/test_adversarial.py::test_an_empty_body_is_400_with_the_missing_field PASSED [ 29%]
+tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[not-a-schema] PASSED [ 24%]
+tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[42] PASSED [ 25%]
+tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[document3] PASSED [ 26%]
+tests/test_adversarial.py::test_a_non_object_root_is_400_not_a_500[True] PASSED [ 27%]
+tests/test_adversarial.py::test_an_empty_body_is_400_with_the_missing_field PASSED [ 28%]
 tests/test_adversarial.py::test_a_missing_schema_document_is_400_with_its_field PASSED [ 30%]
 tests/test_adversarial.py::test_nested_required_fields_are_reported_separately PASSED [ 31%]
 tests/test_adversarial.py::test_removing_a_nested_required_field_is_reported PASSED [ 32%]
-tests/test_adversarial.py::test_the_diff_compares_against_the_previous_number_not_the_previous_active PASSED [ 34%]
-tests/test_adversarial.py::test_a_soft_deleted_active_revision_is_invisible_to_calls_and_activation PASSED [ 35%]
-tests/test_adversarial.py::test_a_soft_deleted_revision_still_occupies_the_catalog_key PASSED [ 36%]
+tests/test_adversarial.py::test_the_diff_compares_against_the_previous_number_not_the_previous_active PASSED [ 33%]
+tests/test_adversarial.py::test_a_soft_deleted_active_revision_is_invisible_to_calls_and_activation PASSED [ 34%]
+tests/test_adversarial.py::test_a_soft_deleted_revision_still_occupies_the_catalog_key PASSED [ 35%]
+tests/test_adversarial.py::test_activation_after_the_active_revision_was_soft_deleted PASSED [ 36%]
 tests/test_adversarial.py::test_a_draft_for_a_soft_deleted_revision_is_404 PASSED [ 37%]
 tests/test_adversarial.py::test_a_credential_with_another_admin_role_does_not_write PASSED [ 38%]
-tests/test_adversarial.py::test_missing_or_wrong_credentials_never_500 PASSED [ 39%]
-tests/test_adversarial.py::test_tenant_listing_and_reads_do_not_leak PASSED [ 40%]
+tests/test_adversarial.py::test_missing_or_wrong_credentials_never_500 PASSED [ 40%]
+tests/test_adversarial.py::test_tenant_listing_and_reads_do_not_leak PASSED [ 41%]
 tests/test_adversarial.py::test_garbage_inputs_never_produce_a_500 PASSED [ 42%]
 tests/test_adversarial.py::test_five_concurrent_activations_of_different_versions_all_land_on_one_active PASSED [ 43%]
 tests/test_adversarial.py::test_three_concurrent_activations_of_the_same_version PASSED [ 44%]
@@ -173,35 +174,36 @@ tests/test_call_log.py::test_unknown_call_log_is_404 PASSED              [ 54%]
 tests/test_delivery_contract.py::test_no_outbound_sdk PASSED             [ 55%]
 tests/test_delivery_contract.py::test_secrets_come_from_the_environment PASSED [ 56%]
 tests/test_delivery_contract.py::test_no_secret_or_real_mailbox_is_committed PASSED [ 57%]
-tests/test_delivery_contract.py::test_readme_maps_the_criteria_and_the_seams PASSED [ 59%]
+tests/test_delivery_contract.py::test_readme_maps_the_criteria_and_the_seams PASSED [ 58%]
 tests/test_delivery_contract.py::test_a_chinese_readme_exists_for_the_reviewer PASSED [ 60%]
-tests/test_delivery_contract.py::test_the_lock_file_pins_the_runtime PASSED [ 61%]
-tests/test_delivery_contract.py::test_ci_covers_postgres_16 PASSED       [ 62%]
-tests/test_drafts.py::test_a_valid_draft_is_stored_with_the_logged_version PASSED [ 63%]
-tests/test_drafts.py::test_a_draft_keeps_the_revision_of_its_own_call_after_an_activation PASSED [ 64%]
-tests/test_drafts.py::test_an_invalid_draft_is_422_with_every_location_and_is_still_stored PASSED [ 65%]
+tests/test_delivery_contract.py::test_pyproject_declares_the_package PASSED [ 61%]
+tests/test_delivery_contract.py::test_the_lock_file_pins_the_runtime PASSED [ 62%]
+tests/test_delivery_contract.py::test_ci_covers_postgres_16 PASSED       [ 63%]
+tests/test_drafts.py::test_a_valid_draft_is_stored_with_the_logged_version PASSED [ 64%]
+tests/test_drafts.py::test_a_draft_keeps_the_revision_of_its_own_call_after_an_activation PASSED [ 65%]
+tests/test_drafts.py::test_an_invalid_draft_is_422_with_every_location_and_is_still_stored PASSED [ 66%]
 tests/test_drafts.py::test_a_draft_for_a_v2_call_misses_the_new_required_fields PASSED [ 67%]
 tests/test_drafts.py::test_drafts_can_be_listed_for_a_call PASSED        [ 68%]
-tests/test_drafts.py::test_a_draft_for_an_unknown_call_is_404 PASSED     [ 69%]
-tests/test_drafts.py::test_an_unknown_draft_is_404 PASSED                [ 70%]
-tests/test_drafts.py::test_a_draft_needs_a_service_credential PASSED     [ 71%]
-tests/test_metaschema.py::test_a_valid_schema_is_stored_as_a_draft PASSED [ 72%]
-tests/test_metaschema.py::test_an_illegal_type_keyword_is_400_with_its_location PASSED [ 73%]
+tests/test_drafts.py::test_a_draft_for_an_unknown_call_is_404 PASSED     [ 70%]
+tests/test_drafts.py::test_an_unknown_draft_is_404 PASSED                [ 71%]
+tests/test_drafts.py::test_a_draft_needs_a_service_credential PASSED     [ 72%]
+tests/test_metaschema.py::test_a_valid_schema_is_stored_as_a_draft PASSED [ 73%]
+tests/test_metaschema.py::test_an_illegal_type_keyword_is_400_with_its_location PASSED [ 74%]
 tests/test_metaschema.py::test_a_broken_required_is_400_with_its_location PASSED [ 75%]
 tests/test_metaschema.py::test_a_schema_document_that_is_not_an_object_is_400_not_422 PASSED [ 76%]
 tests/test_metaschema.py::test_a_scalar_schema_document_is_400_with_a_location PASSED [ 77%]
 tests/test_metaschema.py::test_a_schema_with_a_scalar_root_type_is_still_valid_json_schema PASSED [ 78%]
-tests/test_metaschema.py::test_an_empty_schema_is_valid_json_schema PASSED [ 79%]
-tests/test_metaschema.py::test_duplicate_version_is_409 PASSED           [ 80%]
-tests/test_metaschema.py::test_versions_auto_increment PASSED            [ 81%]
-tests/test_metaschema.py::test_write_requires_the_admin_role PASSED      [ 82%]
+tests/test_metaschema.py::test_an_empty_schema_is_valid_json_schema PASSED [ 80%]
+tests/test_metaschema.py::test_duplicate_version_is_409 PASSED           [ 81%]
+tests/test_metaschema.py::test_versions_auto_increment PASSED            [ 82%]
+tests/test_metaschema.py::test_write_requires_the_admin_role PASSED      [ 83%]
 tests/test_metaschema.py::test_a_role_header_cannot_promote_a_service_credential PASSED [ 84%]
 tests/test_metaschema.py::test_a_wrong_token_is_401 PASSED               [ 85%]
 tests/test_metaschema.py::test_missing_credential_is_401 PASSED          [ 86%]
 tests/test_metaschema.py::test_the_actor_id_header_is_recorded PASSED    [ 87%]
 tests/test_metaschema.py::test_list_filters_by_schema_id PASSED          [ 88%]
-tests/test_metaschema.py::test_list_without_org_is_the_service_level_view PASSED [ 89%]
-tests/test_metaschema.py::test_list_filters_by_status PASSED             [ 90%]
+tests/test_metaschema.py::test_list_without_org_is_the_service_level_view PASSED [ 90%]
+tests/test_metaschema.py::test_list_filters_by_status PASSED             [ 91%]
 tests/test_openapi.py::test_the_checked_in_openapi_document_matches_the_application PASSED [ 92%]
 tests/test_openapi.py::test_every_contract_path_is_published PASSED      [ 93%]
 tests/test_postgres_ddl.py::test_upgrade_renders_the_postgres_shape PASSED [ 94%]
@@ -211,6 +213,16 @@ tests/test_postgres_ddl.py::test_unified_columns_exist PASSED            [ 97%]
 tests/test_postgres_ddl.py::test_downgrade_drops_both_tables PASSED      [ 98%]
 tests/test_postgres_ddl.py::test_migration_matches_the_models PASSED     [100%]
 
-======================== 88 passed in 74.11s (0:01:14) =========================
+=============================== warnings summary ===============================
+tests/test_adversarial.py::test_three_concurrent_activations_of_the_same_version
+  /workspace/.local/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'alias' attribute with value 'x-service-name' was provided to the `Field()` function, which has no effect in the context it was used. 'alias' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+tests/test_adversarial.py::test_five_concurrent_creates_get_five_distinct_versions
+  /workspace/.local/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'alias' attribute with value 'gw_request_id' was provided to the `Field()` function, which has no effect in the context it was used. 'alias' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 90 passed, 2 warnings in 96.48s (0:01:36) ===================
 
 # pytest exit status: 0

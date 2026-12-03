@@ -24,7 +24,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -v
 ```
 
-Result: `84 passed, 4 skipped` — the four skips are the PostgreSQL-only concurrency
+Result: `86 passed, 4 skipped` — the four skips are the PostgreSQL-only concurrency
 tests, which need a real server. Full log: `docs/test-results.txt`.
 
 ## 2. PostgreSQL 16 live
@@ -41,7 +41,7 @@ python -m alembic upgrade head
 TEST_DATABASE_URL=... python -m pytest -v
 ```
 
-Result: `88 passed, 0 failed`, including
+Result: `90 passed, 0 failed`, including
 `tests/test_activation.py::test_two_concurrent_activations_leave_one_active_revision`
 (two threads activating v2 and v3 at once: both answered `200`, exactly one `active` row,
 the other two `retired`). Full log with `select version()`, the `\d` output of all three
@@ -60,7 +60,8 @@ still runs inside `pgvector/pgvector:pg16`, matching the platform convention.
   computed against the previous numbered revision, first activation, re-activating a
   retired revision, idempotent re-activation.
 * Soft delete: active revision hidden from calls, activation, listing and drafts; the
-  catalog key stays occupied.
+  catalog key stays occupied, and activating another revision retires the hidden active row
+  instead of colliding with it.
 * RBAC with a configurable admin role; tenant-scoped listing, call log and draft reads.
 * PostgreSQL 16 concurrency: five simultaneous activations and five simultaneous creates
   (separate clients, real server) → no 500, exactly one active revision, versions 1–5
