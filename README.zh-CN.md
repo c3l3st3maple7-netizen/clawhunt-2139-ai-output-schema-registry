@@ -158,9 +158,7 @@ gw_request_id}` 解析当前 active 版本，写入 `gw_call_log` 的 `schema_id
   `alembic upgrade head` → `alembic check` → `alembic downgrade base` → `alembic upgrade head`，
   随后 **58 passed, 0 failed**，含并发启用用例（`docs/pg16-test-results.txt`）。
 * CI 定义在 `docs/ci.yml`：Python 3.11/3.12 的 SQLite 任务，以及 `pgvector/pgvector:pg16`
-  服务容器跑同一套 Alembic 往返与 pytest（复制到 `.github/workflows/ci.yml` 即可启用；
-  推送 workflow 文件需要 `workflow` 权限的令牌，本次交付上传未使用，故以上面真实 PostgreSQL 16
-  运行结果为主要证据）。
+  服务容器跑同一套 Alembic 往返与 pytest（部署仓库中复制到 `.github/workflows/ci.yml` 即可启用）。
 * `docs/openapi.json` 与服务实际返回的文档完全一致（`tests/test_openapi.py`），
   修改接口后执行 `python3 scripts/export_openapi.py` 重新生成。
 

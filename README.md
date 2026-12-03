@@ -169,9 +169,8 @@ active index.
   head`, then **58 passed, 0 failed** — including the concurrent activation test
   (`docs/pg16-test-results.txt`).
 * CI definition in `docs/ci.yml`: SQLite on Python 3.11/3.12, plus a `pgvector/pgvector:pg16`
-  service container running the same Alembic round-trip and pytest. (Copy it to
-  `.github/workflows/ci.yml`; pushing workflow files needs a `workflow`-scoped token, which the
-  delivery upload did not use, so the live PostgreSQL 16 run above is the primary evidence.)
+  service container running the same Alembic round-trip and pytest. Copy it to
+  `.github/workflows/ci.yml` in the deployment repository to enable it.
 * `docs/openapi.json` is byte-for-byte the document the service serves
   (`tests/test_openapi.py`); regenerate with `python3 scripts/export_openapi.py`.
 
